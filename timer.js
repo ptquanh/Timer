@@ -16,10 +16,11 @@
   const currentIndex = s => s.order[s.position];
   const duration = s => SECTIONS[currentIndex(s)].seconds * 1000;
 
-  function createSession(mode = 'all', waitBetween = false) {
+  function createSession(mode = 'all', waitBetween = false, view = 'manual') {
     const single = /^section-[0-3]$/.test(mode);
     return {
       version: 1,
+      view: view === 'passive' ? 'passive' : 'manual',
       mode: single ? mode : 'all',
       order: single ? [Number(mode.slice(-1))] : [0, 1, 2, 3],
       waitBetween: !single && Boolean(waitBetween),
@@ -71,7 +72,7 @@
 
   function mark(s, delta, now = Date.now()) {
     const next = sync(s, now);
-    if (next !== s || s.phase !== 'running' || !Number.isInteger(delta)) return next;
+    if (next !== s || s.phase !== 'running' || s.view === 'passive' || !Number.isInteger(delta)) return next;
     const i = currentIndex(s);
     const answers = s.answers.slice();
     answers[i] = clamp(answers[i] + delta, 0, SECTIONS[i].questions);
@@ -80,10 +81,12 @@
 
   function restore(raw, now = Date.now()) {
     try {
-      const s = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const stored = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      // Old version-1 sessions did not store a display mode. Keep them manual.
+      const s = stored && { ...stored, view: stored.view === undefined ? 'manual' : stored.view };
       if (!s || s.version !== 1 || typeof s.waitBetween !== 'boolean') return null;
-      const expected = createSession(s.mode, s.waitBetween);
-      if (s.mode !== expected.mode || s.waitBetween !== expected.waitBetween ||
+      const expected = createSession(s.mode, s.waitBetween, s.view);
+      if (s.view !== expected.view || s.mode !== expected.mode || s.waitBetween !== expected.waitBetween ||
           !Array.isArray(s.order) || s.order.join() !== expected.order.join() ||
           !Number.isInteger(s.position) || s.position < 0 || s.position >= expected.order.length ||
           !['ready', 'waiting', 'running', 'finished'].includes(s.phase) ||
@@ -111,6 +114,23 @@
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
 
+  // A target is a pacing estimate, never a count of actual answers.
+  function targetQuestions(index, elapsedMs) {
+    const section = SECTIONS[index];
+    const elapsed = clamp(elapsedMs, 0, section.seconds * 1000);
+    return Math.floor(elapsed * section.questions / (section.seconds * 1000));
+  }
+
+  function milestones(index) {
+    const section = SECTIONS[index];
+    const step = [3, 3, 10, 4][index];
+    const points = [];
+    for (let question = step; question <= section.questions; question += step) {
+      points.push({ question, elapsedMs: question * section.seconds * 1000 / section.questions });
+    }
+    return points;
+  }
+
   function totals(s) {
     return s.order.reduce((acc, i) => {
       acc.questions += SECTIONS[i].questions;
@@ -124,5 +144,5 @@
     }, { questions: 0, seconds: 0, marked: 0, completed: 0, usedMs: 0 });
   }
 
-  return { SECTIONS, createSession, currentIndex, duration, remaining, start, sync, finish, mark, restore, formatTime, totals };
+  return { SECTIONS, createSession, currentIndex, duration, remaining, start, sync, finish, mark, restore, formatTime, targetQuestions, milestones, totals };
 });

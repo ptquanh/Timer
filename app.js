@@ -6,7 +6,9 @@
   const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const put = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Timer still works without storage. */ } };
   let state = T.restore(get(KEY)) || T.createSession();
-  let sound = get('test-timer-sound') === 'on';
+  const soundKey = view => view === 'passive' ? 'test-timer-passive-sound' : 'test-timer-sound';
+  let sound = get(soundKey(state.view)) === 'on';
+  let milestoneNodes = [];
   let audio = null;
   let lastWarning = null;
   let theme = get('test-timer-theme') === 'light' ? 'light' : 'dark';
@@ -30,15 +32,18 @@
 
   async function unlockAudio() {
     if (!sound) return;
+    const view = state.view;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw new Error('Web Audio unavailable');
       if (!audio) audio = new Audio();
       if (audio.state !== 'running') await audio.resume();
     } catch {
-      sound = false;
-      put('test-timer-sound', 'off');
-      renderSound();
+      put(soundKey(view), 'off');
+      if (state.view === view) {
+        sound = false;
+        renderSound();
+      }
     }
   }
 
@@ -126,12 +131,43 @@
       name.append(nameText, detail);
       const result = document.createElement('span');
       const count = document.createElement('strong');
-      count.textContent = state.answers[i] + '/' + s.questions + ' câu';
       const time = document.createElement('small');
-      time.textContent = T.formatTime(r.usedMs) + ' / ' + T.formatTime(s.seconds * 1000);
+      if (state.view === 'passive') {
+        count.textContent = T.formatTime(r.usedMs) + ' đã dùng';
+        time.textContent = 'Giới hạn ' + T.formatTime(s.seconds * 1000);
+      } else {
+        count.textContent = state.answers[i] + '/' + s.questions + ' câu';
+        time.textContent = T.formatTime(r.usedMs) + ' / ' + T.formatTime(s.seconds * 1000);
+      }
       result.append(count, time);
       row.append(name, result);
       list.append(row);
+    });
+  }
+
+  function renderMilestones(index) {
+    const list = $('milestone-list');
+    list.replaceChildren();
+    milestoneNodes = T.milestones(index).map(point => {
+      const item = document.createElement('li');
+      item.className = 'milestone-item';
+      const time = document.createElement('strong');
+      time.textContent = T.formatTime(point.elapsedMs);
+      const question = document.createElement('span');
+      question.textContent = point.question + ' câu';
+      item.append(time, question);
+      list.append(item);
+      return { ...point, item };
+    });
+  }
+
+  function updateMilestones(used) {
+    const next = milestoneNodes.findIndex(point => used < point.elapsedMs);
+    milestoneNodes.forEach((point, i) => {
+      const reached = used >= point.elapsedMs;
+      point.item.classList.toggle('reached', reached);
+      point.item.classList.toggle('next', i === next);
+      point.item.setAttribute('aria-current', i === next ? 'step' : 'false');
     });
   }
 
@@ -144,31 +180,46 @@
     const running = phase === 'running';
     const finished = phase === 'finished';
     const totals = T.totals(state);
+    const passive = state.view === 'passive';
 
     renderSections();
     $('part-label').textContent = finished ? totals.completed + ' phần đã kết thúc' : (state.position + 1) + ' / ' + state.order.length + ' phần';
     $('section-name').textContent = finished ? 'Hoàn thành phiên luyện' : section.name;
-    $('section-vi').textContent = finished ? totals.marked + '/' + totals.questions + ' câu đã đánh dấu' : section.vi;
+    $('section-vi').textContent = finished ? (passive ? 'Quan sát thụ động · không ghi số câu thực tế' : totals.marked + '/' + totals.questions + ' câu đã đánh dấu') : section.vi;
     $('clock-caption').textContent = finished ? 'Phiên luyện đã kết thúc' : waiting ? 'Sẵn sàng cho phần tiếp theo' : 'Thời gian còn lại';
-    $('stats').hidden = finished;
+    $('stats').hidden = finished || passive;
+    $('passive-stats').hidden = finished || !passive;
+    $('milestones').hidden = finished || !passive;
+    if (passive && !finished) {
+      $('target-total').textContent = ' / ' + section.questions + ' câu';
+      paceInto($('passive-pace'), section.seconds / section.questions);
+      renderMilestones(index);
+    }
     $('answered').textContent = String(state.answers[index]);
     $('answer-total').textContent = ' / ' + section.questions + ' câu';
     paceInto($('pace'), section.seconds / section.questions);
 
-    $('primary').hidden = false;
-    $('primary').disabled = running && state.answers[index] === section.questions;
+    $('primary').hidden = passive && running;
+    $('primary').disabled = running && (passive || state.answers[index] === section.questions);
     $('primary').textContent = ready ? 'Bắt đầu' : waiting ? 'Bắt đầu phần tiếp theo' : running ? '+1 câu đã làm' : 'Luyện lại';
-    $('undo').hidden = !running;
-    $('undo').disabled = state.answers[index] === 0;
+    $('undo').hidden = !running || passive;
+    $('undo').disabled = passive || state.answers[index] === 0;
     $('finish').hidden = !running;
     $('reset').hidden = ready || finished;
-    $('hint').textContent = ready
+    $('hint').textContent = passive
+      ? ready
+        ? state.waitBetween ? 'Mốc tiến độ tự cập nhật; chờ xác nhận giữa các phần.' : 'Mốc tiến độ tự cập nhật và tự chuyển phần khi hết giờ.'
+        : running ? 'Số câu mục tiêu được tính theo thời gian, không phải số câu thực tế đã làm.'
+        : waiting ? 'Chờ bắt đầu phần tiếp theo. Đồng hồ chưa tính giờ.'
+        : 'Chế độ quan sát không ghi nhận số câu thực tế hay điểm số.'
+      : ready
       ? state.waitBetween ? 'Đồng hồ chờ bạn xác nhận trước khi bắt đầu phần tiếp theo.' : 'Tự chuyển phần khi hết giờ. Không tạm dừng giữa các phần.'
       : running ? 'Bấm +1 sau mỗi câu đã làm. Đồng hồ không dừng khi bạn đổi tab.'
       : waiting ? 'Chỉ bắt đầu khi hệ thống thi cho phép tiếp tục.'
       : 'Số câu đã làm được đánh dấu thủ công; đây không phải điểm số bài thi.';
     $('settings').hidden = !ready;
     $('mode').value = state.mode;
+    $('view-mode').value = state.view;
     $('wait-between').checked = state.waitBetween;
     $('wait-between').disabled = state.mode !== 'all';
 
@@ -195,8 +246,15 @@
     $('time-progress').setAttribute('aria-valuenow', String(Math.floor(progress)));
     setText($('elapsed'), 'Đã dùng ' + T.formatTime(Math.floor(used / 1000) * 1000));
     setText($('limit'), T.formatTime(duration));
-    const outstanding = s.questions - state.answers[index];
-    paceInto($('remaining-pace'), outstanding ? rem / 1000 / outstanding : null);
+    if (state.view === 'passive') {
+      if (state.phase !== 'finished') {
+        setText($('target-count'), String(T.targetQuestions(index, used)));
+        updateMilestones(used);
+      }
+    } else {
+      const outstanding = s.questions - state.answers[index];
+      paceInto($('remaining-pace'), outstanding ? rem / 1000 / outstanding : null);
+    }
     const title = running ? time + ' · ' + s.name : 'Test Timer';
     if (document.title !== title) document.title = title;
     if (running && lastWarning !== null && level !== lastWarning && level !== 'normal') beep();
@@ -206,7 +264,12 @@
   function update(next, now = Date.now()) {
     if (next !== state) {
       const changedSection = state.phase === 'running' && (next.position !== state.position || next.phase !== 'running');
+      const changedView = state.view !== next.view;
       state = next;
+      if (changedView) {
+        sound = get(soundKey(state.view)) === 'on';
+        renderSound();
+      }
       if (changedSection) { beep(true); lastWarning = null; }
       persist();
       renderState(now);
@@ -224,8 +287,8 @@
     void unlockAudio();
     const now = Date.now();
     if (state.phase === 'ready' || state.phase === 'waiting') update(T.start(state, now), now);
-    else if (state.phase === 'running') update(T.mark(state, 1, now), now);
-    else update(T.createSession(state.mode, state.waitBetween), now);
+    else if (state.phase === 'running' && state.view === 'manual') update(T.mark(state, 1, now), now);
+    else if (state.phase === 'finished') update(T.createSession(state.mode, state.waitBetween, state.view), now);
   });
   $('undo').addEventListener('click', () => update(T.mark(state, -1)));
   $('finish').addEventListener('click', () => {
@@ -237,15 +300,18 @@
     update(fresh.position === previous && fresh.phase === 'running' ? T.finish(fresh, now) : fresh, now);
   });
   $('reset').addEventListener('click', () => {
-    if (window.confirm('Đặt lại phiên luyện? Toàn bộ thời gian và số câu đã đánh dấu sẽ bị xóa.')) {
-      update(T.createSession(state.mode, state.waitBetween));
+    if (window.confirm(state.view === 'passive' ? 'Đặt lại phiên luyện? Toàn bộ tiến trình thời gian sẽ bị xóa.' : 'Đặt lại phiên luyện? Toàn bộ thời gian và số câu đã đánh dấu sẽ bị xóa.')) {
+      update(T.createSession(state.mode, state.waitBetween, state.view));
     }
   });
   $('mode').addEventListener('change', () => {
-    if (state.phase === 'ready') update(T.createSession($('mode').value, $('wait-between').checked));
+    if (state.phase === 'ready') update(T.createSession($('mode').value, $('wait-between').checked, state.view));
+  });
+  $('view-mode').addEventListener('change', () => {
+    if (state.phase === 'ready') update(T.createSession(state.mode, state.waitBetween, $('view-mode').value));
   });
   $('wait-between').addEventListener('change', () => {
-    if (state.phase === 'ready') update(T.createSession(state.mode, $('wait-between').checked));
+    if (state.phase === 'ready') update(T.createSession(state.mode, $('wait-between').checked, state.view));
   });
   $('theme').addEventListener('click', () => {
     theme = theme === 'dark' ? 'light' : 'dark';
@@ -254,7 +320,7 @@
   });
   $('sound').addEventListener('click', async () => {
     sound = !sound;
-    put('test-timer-sound', sound ? 'on' : 'off');
+    put(soundKey(state.view), sound ? 'on' : 'off');
     renderSound();
     if (sound) { await unlockAudio(); beep(); }
   });

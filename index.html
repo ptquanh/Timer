@@ -30,6 +30,30 @@
       </div>
       <ol id="sections" class="sections" aria-label="Các phần thi"></ol>
 
+      <section class="settings" aria-label="Chế độ luyện thi" id="settings">
+        <div class="settings-mode">
+          <label for="mode">Chế độ luyện thi</label>
+          <select id="mode">
+            <option value="all">Toàn bài · 42 phút</option>
+            <option value="section-0">Numerical Reasoning · 10 phút</option>
+            <option value="section-1">Verbal Reasoning · 10 phút</option>
+            <option value="section-2">Abstract Reasoning · 10 phút</option>
+            <option value="section-3">Critical Thinking · 12 phút</option>
+          </select>
+        </div>
+        <div class="settings-mode">
+          <label for="view-mode">Kiểu hiển thị</label>
+          <select id="view-mode">
+            <option value="manual">Theo dõi thủ công</option>
+            <option value="passive">Quan sát thụ động</option>
+          </select>
+        </div>
+        <label class="check-label" for="wait-between">
+          <input id="wait-between" type="checkbox">
+          <span>Chờ xác nhận giữa các phần <small>Chỉ bật nếu hệ thống thi có thông báo nghỉ.</small></span>
+        </label>
+      </section>
+
       <section class="timer-card" aria-label="Đồng hồ phần thi" id="timer-card">
         <div class="timer-head">
           <span id="phase-label" class="phase" role="status">Sẵn sàng</span>
@@ -53,6 +77,21 @@
           <div class="stat"><span class="stat-label">Nhịp cho câu còn lại</span><span class="stat-value" id="remaining-pace">50<span class="stat-unit muted"> giây/câu</span></span></div>
         </div>
 
+        <div id="passive-stats" class="statistics passive-statistics" hidden>
+          <div class="stat">
+            <span class="stat-label">Tiến độ mục tiêu</span>
+            <span class="stat-value target-value"><span id="target-count">0</span><span class="muted stat-unit" id="target-total"> / 12 câu</span></span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Tốc độ mục tiêu</span>
+            <span class="stat-value" id="passive-pace">50<span class="stat-unit muted"> giây/câu</span></span>
+          </div>
+        </div>
+        <section id="milestones" class="milestones" aria-label="Các mốc thời gian mục tiêu" hidden>
+          <h3>Mốc tiến độ <span class="muted">· thời gian đã dùng</span></h3>
+          <ol id="milestone-list" class="milestone-list"></ol>
+        </section>
+
         <div class="controls">
           <button type="button" id="primary" class="primary">Bắt đầu</button>
           <button type="button" id="undo" class="outline" hidden>−1 câu</button>
@@ -62,28 +101,12 @@
         <p id="hint" class="hint">Thời gian của từng phần được tính riêng và tự chuyển khi hết giờ.</p>
       </section>
 
-      <section class="settings" aria-label="Chế độ luyện thi" id="settings">
-        <div class="settings-mode">
-          <label for="mode">Chế độ luyện thi</label>
-          <select id="mode">
-            <option value="all">Toàn bài · 42 phút</option>
-            <option value="section-0">Numerical Reasoning · 10 phút</option>
-            <option value="section-1">Verbal Reasoning · 10 phút</option>
-            <option value="section-2">Abstract Reasoning · 10 phút</option>
-            <option value="section-3">Critical Thinking · 12 phút</option>
-          </select>
-        </div>
-        <label class="check-label" for="wait-between">
-          <input id="wait-between" type="checkbox">
-          <span>Chờ xác nhận giữa các phần <small>Chỉ bật nếu hệ thống thi có thông báo nghỉ.</small></span>
-        </label>
-      </section>
       <section id="summary" class="summary" aria-label="Kết quả phiên luyện" hidden>
         <h2>Kết quả phiên luyện</h2>
         <div id="result-list"></div>
       </section>
     </main>
-    <footer class="muted">Bộ đếm chạy theo thời gian thực, kể cả khi đổi tab. Tiến trình được lưu trên trình duyệt này.</footer>
+    <footer class="muted">Đồng hồ luyện tập độc lập, không đồng bộ với hệ thống thi. Chỉ sử dụng khi quy định bài thi cho phép. Tiến trình được lưu trên trình duyệt này.</footer>
   </div>
 </body>
 </html>

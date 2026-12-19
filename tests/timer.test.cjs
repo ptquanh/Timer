@@ -88,3 +88,50 @@ test('reload restores deadline, validates malformed data', () => {
   assert.equal(T.restore({ ...running, answers: [100,0,0,0] }), null);
   assert.equal(T.restore({ ...running, phase: 'finished' }), null);
 });
+
+test('passive pacing targets at exact boundaries for every section', () => {
+  T.SECTIONS.forEach((section, i) => {
+    const perQuestion = section.seconds * 1000 / section.questions;
+    assert.equal(T.targetQuestions(i, -1), 0);
+    assert.equal(T.targetQuestions(i, 0), 0);
+    assert.equal(T.targetQuestions(i, perQuestion - 1), 0);
+    assert.equal(T.targetQuestions(i, perQuestion), 1);
+    assert.equal(T.targetQuestions(i, section.seconds * 1000 - 1), section.questions - 1);
+    assert.equal(T.targetQuestions(i, section.seconds * 1000), section.questions);
+    assert.equal(T.targetQuestions(i, section.seconds * 1000 + 1000), section.questions);
+  });
+  assert.equal(T.targetQuestions(2, 144000), 12);
+});
+
+test('passive pacing milestones match all section limits and target question counts', () => {
+  const expected = [
+    [3, 6, 9, 12],
+    [3, 6, 9, 12, 15],
+    [10, 20, 30, 40, 50],
+    [4, 8, 12, 16]
+  ];
+  T.SECTIONS.forEach((section, i) => {
+    const points = T.milestones(i);
+    assert.deepEqual(points.map(p => p.question), expected[i]);
+    for (const p of points) {
+      assert.equal(T.targetQuestions(i, p.elapsedMs), p.question);
+      assert.equal(T.targetQuestions(i, p.elapsedMs - 1), p.question - 1);
+    }
+    assert.equal(points.at(-1).elapsedMs, section.seconds * 1000);
+  });
+});
+
+test('passive view persists, does not record answers, and is backward compatible', () => {
+  const ready = T.createSession('all', false, 'passive');
+  assert.equal(ready.view, 'passive');
+  const running = T.start(ready, 0);
+  assert.equal(T.mark(running, 1, 1), running);
+  assert.deepEqual(running.answers, [0, 0, 0, 0]);
+  const next = T.restore(JSON.stringify(running), 601000);
+  assert.equal(next.position, 1);
+  assert.equal(next.view, 'passive');
+  const old = T.createSession();
+  delete old.view;
+  assert.equal(T.restore(old, 0).view, 'manual');
+  assert.equal(T.restore({ ...ready, view: 'invalid' }, 0), null);
+});

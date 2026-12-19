@@ -90,3 +90,82 @@ test('UI wires explicit break, early finish, reset, single section, theme', () =
   ui.$('theme').fire('click');
   assert.equal(ui.document.documentElement.dataset.theme, 'light');
 });
+
+test('passive UI gives live target and milestones instead of actual-answer buttons', () => {
+  const ui = mount(new Map([['test-timer-sound', 'on']]));
+  ui.$('mode').value = 'section-2';
+  ui.$('mode').fire('change');
+  ui.$('view-mode').value = 'passive';
+  ui.$('view-mode').fire('change');
+  assert.equal(ui.$('stats').hidden, true);
+  assert.equal(ui.$('passive-stats').hidden, false);
+  assert.equal(ui.$('milestones').hidden, false);
+  assert.equal(ui.$('target-count').textContent, '0');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: tắt');
+  assert.equal(ui.$('passive-pace').children[0], '12');
+  assert.equal(ui.$('milestone-list').children.length, 5);
+  assert.equal(ui.$('milestone-list').children[0].children[0].textContent, '02:00');
+  assert.equal(ui.$('milestone-list').children[0].children[1].textContent, '10 câu');
+  ui.$('primary').fire('click');
+  assert.equal(ui.$('primary').hidden, true);
+  assert.equal(ui.$('undo').hidden, true);
+  ui.$('primary').fire('click'); // Even a programmatic hidden click has no effect.
+  ui.at(144000);
+  assert.equal(ui.$('clock').textContent, '07:36');
+  assert.equal(ui.$('target-count').textContent, '12');
+  assert.equal(ui.$('milestone-list').children[1].attributes['aria-current'], 'step');
+  const stored = JSON.parse(ui.storage.get('test-timer-session-v1'));
+  assert.deepEqual(stored.answers, [0, 0, 0, 0]);
+  const resumed = mount(ui.storage, 150000);
+  assert.equal(resumed.$('target-count').textContent, '12');
+  resumed.at(600000);
+  assert.equal(resumed.$('passive-stats').hidden, true);
+  assert.equal(resumed.$('milestones').hidden, true);
+  assert.equal(resumed.$('section-vi').textContent, 'Quan sát thụ động · không ghi số câu thực tế');
+  assert.equal(resumed.$('result-list').children[0].children[1].children[0].textContent, '10:00 đã dùng');
+  resumed.$('primary').fire('click');
+  assert.equal(resumed.$('view-mode').value, 'passive');
+  resumed.$('view-mode').value = 'manual';
+  resumed.$('view-mode').fire('change');
+  assert.equal(resumed.$('stats').hidden, false);
+  assert.equal(resumed.$('passive-stats').hidden, true);
+  assert.equal(resumed.$('sound').textContent, 'Âm thanh: bật');
+});
+
+test('passive full test transitions automatically with targets reset each section', () => {
+  const ui = mount();
+  ui.$('view-mode').value = 'passive';
+  ui.$('view-mode').fire('change');
+  ui.$('primary').fire('click');
+  ui.at(599999);
+  assert.equal(ui.$('target-count').textContent, '11');
+  ui.at(600000);
+  assert.equal(ui.$('section-name').textContent, 'Verbal Reasoning');
+  assert.equal(ui.$('target-count').textContent, '0');
+  ui.at(1200000);
+  assert.equal(ui.$('section-name').textContent, 'Abstract Reasoning');
+  assert.equal(ui.$('target-total').textContent.trim(), '/ 50 câu');
+  ui.at(1800000);
+  assert.equal(ui.$('section-name').textContent, 'Critical Thinking');
+  assert.equal(ui.$('clock').textContent, '12:00');
+  ui.at(2520000);
+  assert.equal(ui.$('result-list').children.length, 4);
+});
+
+test('passive view preserves optional wait and stops target until confirmation', () => {
+  const ui = mount();
+  ui.$('view-mode').value = 'passive';
+  ui.$('view-mode').fire('change');
+  ui.$('wait-between').checked = true;
+  ui.$('wait-between').fire('change');
+  ui.$('primary').fire('click');
+  ui.at(600000);
+  assert.equal(ui.$('phase-label').textContent, 'Chờ bắt đầu');
+  assert.equal(ui.$('primary').hidden, false);
+  ui.at(900000);
+  assert.equal(ui.$('target-count').textContent, '0');
+  assert.equal(ui.$('clock').textContent, '10:00');
+  ui.$('primary').fire('click');
+  ui.at(940000);
+  assert.equal(ui.$('target-count').textContent, '1');
+});
