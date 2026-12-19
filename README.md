@@ -38,7 +38,9 @@ Trong repository, vào **Settings → Pages**, chọn **Deploy from a branch**, 
 ## Kiểm thử
 
 ```bash
-node --test tests/timer.test.cjs
+node --test tests/*.test.cjs
 ```
 
 Kiểm thử state machine: cấu trúc bài thi, chuyển phần sát thời điểm hết giờ, vượt nhiều phần khi tab bị treo, chế độ chờ xác nhận, luyện riêng, đánh dấu câu, kết thúc sớm và phục hồi dữ liệu.
+
+Kiểm thử kết nối giao diện: thao tác nút bấm, cảnh báo, tải lại, kết quả và đổi giao diện bằng DOM giả lập.
