@@ -116,7 +116,7 @@
       const active = !finished && index === state.position;
       const ended = finished || index < state.position;
       const li = document.createElement('li');
-      li.className = 'section-item' + (active ? ' active' : '');
+      li.className = 'section-item' + (active ? ' active' : ended ? ' completed' : '');
       if (active) li.setAttribute('aria-current', 'step');
       const top = document.createElement('div');
       top.className = 'section-top';
@@ -143,6 +143,7 @@
     const section = T.SECTIONS[state.position];
     const phase = state.phase;
     const finished = phase === 'finished';
+    $('main').dataset.phase = phase;
     renderSections();
     setText($('phase-label'), {
       ready: 'Sẵn sàng', running: 'Đang tính giờ', waiting: 'Chờ bắt đầu phần tiếp theo', finished: 'Hết giờ'
@@ -178,10 +179,17 @@
     setText($('question-pace'), (data.questionMs / 1000) + ' giây/câu');
     progress('question-progress', 'question-fill', data.questionElapsedMs, data.questionMs);
     progress('total-progress', 'total-fill', data.totalElapsedMs, T.TOTAL_MS);
-    $('question-card').classList.toggle('warning', running && data.questionRemainingMs <= 5000 && data.questionRemainingMs > 3000);
-    $('question-card').classList.toggle('danger', running && data.questionRemainingMs <= 3000);
-    $('total-card').classList.toggle('warning', running && data.totalRemainingMs <= 60000 && data.totalRemainingMs > 10000);
-    $('total-card').classList.toggle('danger', running && data.totalRemainingMs <= 10000);
+    const questionWarning = running && data.questionRemainingMs <= 5000 && data.questionRemainingMs > 3000;
+    const questionDanger = running && data.questionRemainingMs <= 3000;
+    const totalWarning = running && data.totalRemainingMs <= 60000 && data.totalRemainingMs > 10000;
+    const totalDanger = running && data.totalRemainingMs <= 10000;
+    $('question-card').classList.toggle('warning', questionWarning);
+    $('question-card').classList.toggle('danger', questionDanger);
+    $('total-card').classList.toggle('warning', totalWarning);
+    $('total-card').classList.toggle('danger', totalDanger);
+    const idleLabel = finished ? 'Hết giờ' : state.phase === 'waiting' ? 'Đang chờ' : 'Còn lại';
+    setText($('question-alert'), questionDanger ? '3 giây cuối' : questionWarning ? '5 giây cuối' : idleLabel);
+    setText($('total-alert'), totalDanger ? '10 giây cuối' : totalWarning ? '1 phút cuối' : idleLabel);
     const title = running ? questionTime + ' / ' + totalTime + ' · Test Timer' : 'Test Timer';
     if (document.title !== title) document.title = title;
   }

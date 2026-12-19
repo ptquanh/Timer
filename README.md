@@ -25,6 +25,10 @@ Mặc định không có nghỉ giữa các phần. Nếu có thông báo nghỉ
 - Các mốc hết giờ được lưu cục bộ và sử dụng thời gian tuyệt đối, không khởi động lại khi tải lại trang. Phiên quan sát toàn bài cũ được giữ nếu có đủ dữ liệu và chưa rút ngắn phần nào; các phiên chế độ cũ khác bắt đầu lại.
 - Đây là đồng hồ độc lập, không tự đồng bộ với hệ thống thi. Chỉ sử dụng trong bài thi nếu quy định cho phép.
 
+## Giao diện responsive
+
+Hai đồng hồ nằm cạnh nhau trên máy tính và máy tính bảng; trên điện thoại dọc chúng tự xếp thành hai hàng chữ lớn. Cửa sổ thấp hoặc điện thoại ngang dùng bố cục gọn để cả hai đồng hồ dễ quan sát. Các nút có vùng chạm ít nhất 44 px, cảnh báo thời gian có cả màu và nhãn chữ, hỗ trợ giao diện sáng/tối và tùy chọn giảm chuyển động của thiết bị.
+
 ## Chạy trên máy
 
 Mở `index.html` trong trình duyệt hoặc chạy:

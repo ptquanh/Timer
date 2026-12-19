@@ -207,3 +207,54 @@ test('saved sound preference can be unlocked again in one click after reload', a
   assert.equal(ui.$('tick-sound').textContent, 'Tích tắc: tắt');
   assert.equal(audio.played.at(-1), 760);
 });
+
+test('accessible timer warning text and phase state follow the visuals', () => {
+  const ui = mount();
+  assert.equal(ui.$('main').dataset.phase, 'ready');
+  assert.equal(ui.$('question-alert').textContent, 'Còn lại');
+  assert.equal(ui.$('total-alert').textContent, 'Còn lại');
+  ui.$('primary').fire('click');
+  assert.equal(ui.$('main').dataset.phase, 'running');
+  ui.at(45000);
+  assert.equal(ui.$('question-alert').textContent, '5 giây cuối');
+  ui.at(47000);
+  assert.equal(ui.$('question-alert').textContent, '3 giây cuối');
+  ui.at(50000);
+  assert.equal(ui.$('question-alert').textContent, 'Còn lại');
+  ui.at(600000);
+  assert.ok(ui.$('sections').children[0].className.includes('completed'));
+  assert.ok(ui.$('sections').children[1].className.includes('active'));
+  ui.at(2460000);
+  assert.equal(ui.$('total-alert').textContent, '1 phút cuối');
+  ui.at(2510000);
+  assert.equal(ui.$('total-alert').textContent, '10 giây cuối');
+  ui.at(2520000);
+  assert.equal(ui.$('main').dataset.phase, 'finished');
+  assert.equal(ui.$('question-alert').textContent, 'Hết giờ');
+  assert.equal(ui.$('total-alert').textContent, 'Hết giờ');
+});
+
+test('break state text distinguishes waiting from an active countdown', () => {
+  const ui = mount();
+  ui.$('wait-between').checked = true;
+  ui.$('wait-between').fire('change');
+  ui.$('primary').fire('click');
+  ui.at(600000);
+  assert.equal(ui.$('main').dataset.phase, 'waiting');
+  assert.equal(ui.$('question-alert').textContent, 'Đang chờ');
+  assert.equal(ui.$('total-alert').textContent, 'Đang chờ');
+  ui.$('primary').fire('click');
+  assert.equal(ui.$('question-alert').textContent, 'Còn lại');
+});
+
+test('responsive page declares viewport, unique IDs, both accessible timers, and reduced motion', () => {
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1"/);
+  assert.match(html, /id="question-clock"[^>]*role="timer"[^>]*aria-label=/);
+  assert.match(html, /id="total-clock"[^>]*role="timer"[^>]*aria-label=/);
+  const css = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /@media \(max-width: 560px\)/);
+  assert.match(css, /@media \(max-height: 500px\) and \(min-width: 480px\)/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});

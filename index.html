@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#101214">
   <meta name="description" content="Đồng hồ quan sát tiến độ theo câu và toàn bài: 93 câu, 42 phút.">
   <title>Test Timer</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./timer.js" defer></script>
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=ui3">
+  <script src="./timer.js?v=ui3" defer></script>
+  <script src="./app.js?v=ui3" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -17,14 +17,14 @@
         <span class="brand-icon" aria-hidden="true"><span></span></span>
         <div><h1>Test Timer</h1><p>93 câu · 42 phút</p></div>
       </div>
-      <div class="header-actions">
+      <div class="header-actions" aria-label="Cài đặt hiển thị và âm thanh">
         <button type="button" id="sound" class="outline tiny" aria-pressed="false" title="Bật hoặc tắt toàn bộ âm thanh">Âm thanh: tắt</button>
         <button type="button" id="tick-sound" class="outline tiny" aria-pressed="true" title="Bật hoặc tắt riêng tiếng đồng hồ tích tắc" hidden>Tích tắc: bật</button>
         <button type="button" id="theme" class="outline tiny" aria-pressed="false">Giao diện sáng</button>
       </div>
     </header>
 
-    <main>
+    <main id="main" data-phase="ready">
       <section class="current" aria-label="Phần thi hiện tại">
         <div class="current-head">
           <span id="phase-label" class="phase" role="status">Sẵn sàng</span>
@@ -36,7 +36,10 @@
 
       <div class="clocks">
         <section id="question-card" class="clock-card question-card" aria-label="Đồng hồ từng câu">
-          <h2 class="clock-label">Từng câu</h2>
+          <div class="clock-head">
+            <h2 class="clock-label">Từng câu</h2>
+            <span id="question-alert" class="clock-alert">Còn lại</span>
+          </div>
           <div id="question-clock" class="clock" role="timer" aria-label="Thời gian còn lại của câu mục tiêu">00:50</div>
           <div id="question-progress" class="progress" role="progressbar" aria-label="Thời gian đã dùng của câu mục tiêu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div id="question-fill" class="progress-fill"></div>
@@ -47,7 +50,10 @@
           </div>
         </section>
         <section id="total-card" class="clock-card total-card" aria-label="Đồng hồ toàn bài">
-          <h2 class="clock-label">Toàn bài</h2>
+          <div class="clock-head">
+            <h2 class="clock-label">Toàn bài</h2>
+            <span id="total-alert" class="clock-alert">Còn lại</span>
+          </div>
           <div id="total-clock" class="clock" role="timer" aria-label="Thời gian còn lại của toàn bài">42:00</div>
           <div id="total-progress" class="progress" role="progressbar" aria-label="Thời gian đã dùng của toàn bài" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <div id="total-fill" class="progress-fill"></div>
@@ -66,9 +72,8 @@
       <div id="settings" class="settings">
         <label class="check-label">
           <input id="wait-between" type="checkbox">
-          <span>Chờ xác nhận giữa các phần</span>
+          <span>Chờ xác nhận giữa các phần <small class="muted">Chỉ bật nếu có thời gian nghỉ. Mặc định tự chuyển phần.</small></span>
         </label>
-        <p class="muted">Chỉ bật nếu có thông báo nghỉ; mặc định tự chuyển phần khi hết giờ.</p>
       </div>
 
       <section class="section-overview" aria-label="Lộ trình bài thi">
@@ -80,7 +85,10 @@
       </section>
     </main>
 
-    <footer class="muted">Câu mục tiêu tự đổi theo thời gian, không phản ánh số câu thực tế đã làm. Đồng hồ độc lập với hệ thống thi; chỉ sử dụng khi được phép.</footer>
+    <footer class="muted">
+      <p>Câu mục tiêu được tính theo thời gian, không phải số câu đã trả lời.</p>
+      <p>Đồng hồ độc lập với hệ thống thi. Chỉ sử dụng khi được phép.</p>
+    </footer>
   </div>
 </body>
 </html>
