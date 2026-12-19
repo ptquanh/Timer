@@ -2,136 +2,117 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../timer.js');
 
-test('exact section limits and target pace', () => {
+test('exact section lengths, question counts, and total time', () => {
   assert.deepEqual(T.SECTIONS.map(s => s.questions), [12, 15, 50, 16]);
   assert.deepEqual(T.SECTIONS.map(s => s.seconds), [600, 600, 600, 720]);
   assert.deepEqual(T.SECTIONS.map(s => s.seconds / s.questions), [50, 40, 12, 45]);
-  assert.equal(T.totals(T.createSession()).questions, 93);
-  assert.equal(T.totals(T.createSession()).seconds, 42 * 60);
+  assert.equal(T.TOTAL_QUESTIONS, 93);
+  assert.equal(T.TOTAL_MS, 2520000);
 });
-test('starts only on user action, exact boundaries', () => {
+
+test('ready clocks stay at 00:50 and 42:00 until start', () => {
   const ready = T.createSession();
-  assert.equal(T.sync(ready, 5000000), ready);
-  const running = T.start(ready, 1000);
-  assert.equal(running.deadline, 601000);
-  assert.equal(T.formatTime(T.remaining(running, 600999)), '00:01');
-  assert.equal(T.sync(running, 600999), running);
-  const next = T.sync(running, 601000);
-  assert.equal(T.currentIndex(next), 1);
-  assert.equal(next.phase, 'running');
-  assert.equal(next.deadline, 1201000);
-  assert.equal(next.results[0].usedMs, 600000);
+  assert.equal(T.sync(ready, 9999999), ready);
+  const readout = T.readout(ready, 9999999);
+  assert.equal(T.formatTime(readout.questionRemainingMs), '00:50');
+  assert.equal(T.formatTime(readout.totalRemainingMs), '42:00');
+  assert.equal(readout.questionNumber, 1);
+  assert.equal(readout.globalQuestion, 1);
 });
-test('background time carries across multiple sections, not into extra time', () => {
+
+test('question clock rolls forward at each exact question boundary in every section', () => {
+  const running = T.start(T.createSession(), 1000);
+  let base = 1000;
+  let global = 1;
+  for (const s of T.SECTIONS) {
+    const pace = s.seconds * 1000 / s.questions;
+    for (let q = 1; q <= s.questions; q++) {
+      const deadline = base + q * pace;
+      const start = T.readout(running, deadline - pace);
+      const before = T.readout(running, deadline - 1);
+      assert.equal(start.questionNumber, q);
+      assert.equal(start.globalQuestion, global);
+      assert.equal(start.questionRemainingMs, pace);
+      assert.equal(before.questionNumber, q);
+      assert.equal(before.questionRemainingMs, 1);
+      assert.equal(before.totalRemainingMs, T.TOTAL_MS - (deadline - 1 - 1000));
+      global++;
+    }
+    base += s.seconds * 1000;
+  }
+  assert.equal(global, 94);
+});
+
+test('section transitions change question lengths and preserve global time', () => {
   const running = T.start(T.createSession(), 0);
-  const abstract = T.sync(running, 1350000);
-  assert.equal(T.currentIndex(abstract), 2);
-  assert.equal(T.remaining(abstract, 1350000), 450000);
-  const critical = T.sync(running, 1800000);
-  assert.equal(T.currentIndex(critical), 3);
-  assert.equal(critical.deadline, 2520000);
-  const finished = T.sync(running, 2520000);
-  assert.equal(finished.phase, 'finished');
-  assert.equal(T.remaining(finished), 0);
-  assert.equal(T.totals(finished).usedMs, 2520000);
-  assert.equal(T.totals(finished).completed, 4);
+  const milestones = [
+    [600000, 1, 40, 13, '32:00'],
+    [1200000, 2, 12, 28, '22:00'],
+    [1800000, 3, 45, 78, '12:00']
+  ];
+  for (const [now, idx, pace, global, time] of milestones) {
+    const next = T.sync(running, now);
+    const data = T.readout(next, now);
+    assert.equal(next.position, idx);
+    assert.equal(data.questionNumber, 1);
+    assert.equal(data.globalQuestion, global);
+    assert.equal(data.questionRemainingMs, pace * 1000);
+    assert.equal(T.formatTime(data.totalRemainingMs), time);
+  }
 });
-test('optional explicit break, no time passes until next start', () => {
-  const running = T.start(T.createSession('all', true), 0);
-  const waiting = T.sync(running, 9999999);
+
+test('both clocks finish at zero without overdue extra time', () => {
+  const running = T.start(T.createSession(), 0);
+  const late = T.sync(running, 2520000);
+  assert.equal(late.phase, 'finished');
+  const data = T.readout(late, 9999999);
+  assert.equal(data.questionNumber, null);
+  assert.equal(T.formatTime(data.questionRemainingMs), '00:00');
+  assert.equal(T.formatTime(data.totalRemainingMs), '00:00');
+  assert.equal(data.totalElapsedMs, T.TOTAL_MS);
+});
+
+test('explicit break freezes question and whole-exam clocks', () => {
+  const running = T.start(T.createSession(true), 0);
+  const waiting = T.sync(running, 900000);
   assert.equal(waiting.phase, 'waiting');
-  assert.equal(T.currentIndex(waiting), 1);
-  assert.equal(T.remaining(waiting, 9999999), 600000);
-  assert.equal(T.sync(waiting, 99999999), waiting);
-  const next = T.start(waiting, 99999999);
-  assert.equal(next.deadline, 100599999);
+  assert.equal(waiting.position, 1);
+  assert.equal(T.readout(waiting, 2000000).questionRemainingMs, 40000);
+  assert.equal(T.formatTime(T.readout(waiting, 2000000).totalRemainingMs), '32:00');
+  assert.equal(T.sync(waiting, 2000000), waiting);
+  const next = T.start(waiting, 2000000);
+  assert.equal(next.deadline, 2600000);
+  assert.equal(T.formatTime(T.readout(next, 2010000).questionRemainingMs), '00:30');
+  assert.equal(T.formatTime(T.readout(next, 2010000).totalRemainingMs), '31:50');
 });
-test('single-section practice ends instead of starting another', () => {
-  const running = T.start(T.createSession('section-2', true), 100);
-  assert.equal(running.waitBetween, false);
-  assert.equal(T.currentIndex(running), 2);
-  assert.equal(T.totals(running).questions, 50);
-  const ended = T.sync(running, 600100);
-  assert.equal(ended.phase, 'finished');
-  assert.equal(T.totals(ended).completed, 1);
-});
-test('manual early finish discards unused time', () => {
+
+test('reload catches up using absolute deadlines and rejects malformed state', () => {
   const running = T.start(T.createSession(), 0);
-  const next = T.finish(running, 100000);
-  assert.equal(next.results[0].usedMs, 100000);
-  assert.equal(next.results[0].reason, 'manual');
-  assert.equal(next.deadline, 700000);
-  const expired = T.finish(running, 600000);
-  assert.equal(expired.position, 1);
-  assert.equal(expired.results[1], null);
-});
-test('question counts are bounded and independent', () => {
-  const running = T.start(T.createSession(), 0);
-  assert.equal(T.mark(running, -1, 1).answers[0], 0);
-  assert.equal(T.mark(running, 99, 1).answers[0], 12);
-  const marked = T.mark(running, 1, 1);
-  assert.equal(marked.answers[0], 1);
-  assert.equal(T.mark(marked, -1, 1).answers[0], 0);
-  const next = T.mark(marked, 1, 600000);
-  assert.equal(next.answers[1], 0);
-  assert.equal(next.answers[0], 1);
-  assert.equal(T.mark(next, 1, 600001).answers[1], 1);
-});
-test('reload restores deadline, validates malformed data', () => {
-  const running = T.mark(T.start(T.createSession(), 0), 3, 1);
-  const restored = T.restore(JSON.stringify(running), 605000);
-  assert.equal(restored.position, 1);
-  assert.equal(restored.answers[0], 3);
-  assert.equal(T.remaining(restored, 605000), 595000);
+  const restored = T.restore(JSON.stringify(running), 1215000);
+  assert.equal(restored.position, 2);
+  const data = T.readout(restored, 1215000);
+  assert.equal(data.questionNumber, 2);
+  assert.equal(data.globalQuestion, 29);
+  assert.equal(T.formatTime(data.questionRemainingMs), '00:09');
+  assert.equal(T.formatTime(data.totalRemainingMs), '21:45');
   assert.equal(T.restore('bad'), null);
   assert.equal(T.restore({ ...running, deadline: null }), null);
-  assert.equal(T.restore({ ...running, answers: [100,0,0,0] }), null);
+  assert.equal(T.restore({ ...running, position: 4 }), null);
   assert.equal(T.restore({ ...running, phase: 'finished' }), null);
 });
 
-test('passive pacing targets at exact boundaries for every section', () => {
-  T.SECTIONS.forEach((section, i) => {
-    const perQuestion = section.seconds * 1000 / section.questions;
-    assert.equal(T.targetQuestions(i, -1), 0);
-    assert.equal(T.targetQuestions(i, 0), 0);
-    assert.equal(T.targetQuestions(i, perQuestion - 1), 0);
-    assert.equal(T.targetQuestions(i, perQuestion), 1);
-    assert.equal(T.targetQuestions(i, section.seconds * 1000 - 1), section.questions - 1);
-    assert.equal(T.targetQuestions(i, section.seconds * 1000), section.questions);
-    assert.equal(T.targetQuestions(i, section.seconds * 1000 + 1000), section.questions);
-  });
-  assert.equal(T.targetQuestions(2, 144000), 12);
-});
-
-test('passive pacing milestones match all section limits and target question counts', () => {
-  const expected = [
-    [3, 6, 9, 12],
-    [3, 6, 9, 12, 15],
-    [10, 20, 30, 40, 50],
-    [4, 8, 12, 16]
-  ];
-  T.SECTIONS.forEach((section, i) => {
-    const points = T.milestones(i);
-    assert.deepEqual(points.map(p => p.question), expected[i]);
-    for (const p of points) {
-      assert.equal(T.targetQuestions(i, p.elapsedMs), p.question);
-      assert.equal(T.targetQuestions(i, p.elapsedMs - 1), p.question - 1);
-    }
-    assert.equal(points.at(-1).elapsedMs, section.seconds * 1000);
-  });
-});
-
-test('passive view persists, does not record answers, and is backward compatible', () => {
-  const ready = T.createSession('all', false, 'passive');
-  assert.equal(ready.view, 'passive');
-  const running = T.start(ready, 0);
-  assert.equal(T.mark(running, 1, 1), running);
-  assert.deepEqual(running.answers, [0, 0, 0, 0]);
-  const next = T.restore(JSON.stringify(running), 601000);
-  assert.equal(next.position, 1);
-  assert.equal(next.view, 'passive');
-  const old = T.createSession();
-  delete old.view;
-  assert.equal(T.restore(old, 0).view, 'manual');
-  assert.equal(T.restore({ ...ready, view: 'invalid' }, 0), null);
+test('compatible old observation session migrates, other modes do not', () => {
+  const legacy = {
+    version: 1, view: 'passive', mode: 'all', order: [0,1,2,3],
+    waitBetween: false, position: 1, phase: 'running', deadline: 1200000,
+    results: [{ reason: 'timeout', usedMs: 600000 }, null, null, null]
+  };
+  const migrated = T.migrateLegacy(JSON.stringify(legacy), 650000);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.position, 1);
+  assert.equal(T.readout(migrated, 650000).questionNumber, 2);
+  assert.equal(T.formatTime(T.readout(migrated, 650000).totalRemainingMs), '31:10');
+  assert.equal(T.migrateLegacy({ ...legacy, view: 'manual' }), null);
+  assert.equal(T.migrateLegacy({ ...legacy, results: [{ reason:'manual', usedMs:1 }, null,null,null] }), null);
+  assert.equal(T.migrateLegacy({ ...legacy, mode:'section-1', order:[1] }), null);
 });

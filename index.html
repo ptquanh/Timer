@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111315">
-  <meta name="description" content="Đồng hồ luyện thi năng lực: 93 câu, 42 phút, 4 phần thi tính giờ riêng.">
+  <meta name="theme-color" content="#101214">
+  <meta name="description" content="Đồng hồ quan sát tiến độ theo câu và toàn bài: 93 câu, 42 phút.">
   <title>Test Timer</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./timer.js" defer></script>
@@ -18,95 +18,68 @@
         <div><h1>Test Timer</h1><p>93 câu · 42 phút</p></div>
       </div>
       <div class="header-actions">
-        <button type="button" id="sound" class="outline tiny" aria-pressed="false">Âm thanh: tắt</button>
+        <button type="button" id="sound" class="outline tiny" aria-pressed="false" title="Chỉ báo khi chuyển phần hoặc hết giờ">Âm thanh: tắt</button>
         <button type="button" id="theme" class="outline tiny" aria-pressed="false">Giao diện sáng</button>
       </div>
     </header>
 
     <main>
-      <div class="section-head">
-        <h2>Phần thi</h2>
-        <span id="overall" class="muted">0/4 hoàn thành</span>
-      </div>
-      <ol id="sections" class="sections" aria-label="Các phần thi"></ol>
-
-      <section class="settings" aria-label="Chế độ luyện thi" id="settings">
-        <div class="settings-mode">
-          <label for="mode">Chế độ luyện thi</label>
-          <select id="mode">
-            <option value="all">Toàn bài · 42 phút</option>
-            <option value="section-0">Numerical Reasoning · 10 phút</option>
-            <option value="section-1">Verbal Reasoning · 10 phút</option>
-            <option value="section-2">Abstract Reasoning · 10 phút</option>
-            <option value="section-3">Critical Thinking · 12 phút</option>
-          </select>
-        </div>
-        <div class="settings-mode">
-          <label for="view-mode">Kiểu hiển thị</label>
-          <select id="view-mode">
-            <option value="manual">Theo dõi thủ công</option>
-            <option value="passive">Quan sát thụ động</option>
-          </select>
-        </div>
-        <label class="check-label" for="wait-between">
-          <input id="wait-between" type="checkbox">
-          <span>Chờ xác nhận giữa các phần <small>Chỉ bật nếu hệ thống thi có thông báo nghỉ.</small></span>
-        </label>
-      </section>
-
-      <section class="timer-card" aria-label="Đồng hồ phần thi" id="timer-card">
-        <div class="timer-head">
+      <section class="current" aria-label="Phần thi hiện tại">
+        <div class="current-head">
           <span id="phase-label" class="phase" role="status">Sẵn sàng</span>
-          <span id="part-label" class="muted">1 / 4 phần</span>
+          <span id="part-label" class="muted">Phần 1 / 4</span>
         </div>
-
-        <div class="timer-content">
-          <h2 id="section-name">Numerical Reasoning</h2>
-          <p id="section-vi" class="muted">Tư duy số học</p>
-          <div id="clock" class="clock" role="timer" aria-label="Thời gian còn lại">10:00</div>
-          <p id="clock-caption" class="clock-caption">Thời gian còn lại</p>
-          <div class="progress" id="time-progress" role="progressbar" aria-label="Thời gian đã sử dụng" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-          <div class="progress-label"><span id="elapsed">Đã dùng 00:00</span><span id="limit">10:00</span></div>
-        </div>
-
-        <div class="statistics" id="stats">
-          <div class="stat"><span class="stat-label">Đã làm</span><span class="stat-value"><span id="answered">0</span><span class="muted stat-unit" id="answer-total"> / 12 câu</span></span></div>
-          <div class="stat"><span class="stat-label">Tốc độ mục tiêu</span><span class="stat-value" id="pace">50<span class="stat-unit muted"> giây/câu</span></span></div>
-          <div class="stat"><span class="stat-label">Nhịp cho câu còn lại</span><span class="stat-value" id="remaining-pace">50<span class="stat-unit muted"> giây/câu</span></span></div>
-        </div>
-
-        <div id="passive-stats" class="statistics passive-statistics" hidden>
-          <div class="stat">
-            <span class="stat-label">Tiến độ mục tiêu</span>
-            <span class="stat-value target-value"><span id="target-count">0</span><span class="muted stat-unit" id="target-total"> / 12 câu</span></span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Tốc độ mục tiêu</span>
-            <span class="stat-value" id="passive-pace">50<span class="stat-unit muted"> giây/câu</span></span>
-          </div>
-        </div>
-        <section id="milestones" class="milestones" aria-label="Các mốc thời gian mục tiêu" hidden>
-          <h3>Mốc tiến độ <span class="muted">· thời gian đã dùng</span></h3>
-          <ol id="milestone-list" class="milestone-list"></ol>
-        </section>
-
-        <div class="controls">
-          <button type="button" id="primary" class="primary">Bắt đầu</button>
-          <button type="button" id="undo" class="outline" hidden>−1 câu</button>
-          <button type="button" id="finish" class="outline" hidden>Kết thúc phần</button>
-          <button type="button" id="reset" class="outline" hidden>Đặt lại</button>
-        </div>
-        <p id="hint" class="hint">Thời gian của từng phần được tính riêng và tự chuyển khi hết giờ.</p>
+        <h2 id="section-name">Numerical Reasoning</h2>
+        <p id="section-detail" class="muted">Tư duy số học · 12 câu · 10 phút</p>
       </section>
 
-      <section id="summary" class="summary" aria-label="Kết quả phiên luyện" hidden>
-        <h2>Kết quả phiên luyện</h2>
-        <div id="result-list"></div>
+      <div class="clocks">
+        <section id="question-card" class="clock-card question-card" aria-label="Đồng hồ từng câu">
+          <h2 class="clock-label">Từng câu</h2>
+          <div id="question-clock" class="clock" role="timer" aria-label="Thời gian còn lại của câu mục tiêu">00:50</div>
+          <div id="question-progress" class="progress" role="progressbar" aria-label="Thời gian đã dùng của câu mục tiêu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="question-fill" class="progress-fill"></div>
+          </div>
+          <div class="clock-meta">
+            <strong id="question-number">Câu mục tiêu 1 / 12</strong>
+            <span id="question-pace" class="muted">50 giây/câu</span>
+          </div>
+        </section>
+        <section id="total-card" class="clock-card total-card" aria-label="Đồng hồ toàn bài">
+          <h2 class="clock-label">Toàn bài</h2>
+          <div id="total-clock" class="clock" role="timer" aria-label="Thời gian còn lại của toàn bài">42:00</div>
+          <div id="total-progress" class="progress" role="progressbar" aria-label="Thời gian đã dùng của toàn bài" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="total-fill" class="progress-fill"></div>
+          </div>
+          <div class="clock-meta">
+            <strong id="global-question">Câu mục tiêu 1 / 93</strong>
+            <span id="total-limit" class="muted">42 phút</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="primary" class="primary">Bắt đầu</button>
+        <button type="button" id="reset" class="outline" hidden>Đặt lại</button>
+      </div>
+      <div id="settings" class="settings">
+        <label class="check-label">
+          <input id="wait-between" type="checkbox">
+          <span>Chờ xác nhận giữa các phần</span>
+        </label>
+        <p class="muted">Chỉ bật nếu có thông báo nghỉ; mặc định tự chuyển phần khi hết giờ.</p>
+      </div>
+
+      <section class="section-overview" aria-label="Lộ trình bài thi">
+        <div class="section-head">
+          <h2>Phần thi</h2>
+          <span id="overall" class="muted">0 / 4 đã kết thúc</span>
+        </div>
+        <ol id="sections" class="sections"></ol>
       </section>
     </main>
-    <footer class="muted">Đồng hồ luyện tập độc lập, không đồng bộ với hệ thống thi. Chỉ sử dụng khi quy định bài thi cho phép. Tiến trình được lưu trên trình duyệt này.</footer>
+
+    <footer class="muted">Câu mục tiêu tự đổi theo thời gian, không phản ánh số câu thực tế đã làm. Đồng hồ độc lập với hệ thống thi; chỉ sử dụng khi được phép.</footer>
   </div>
 </body>
 </html>

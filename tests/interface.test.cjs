@@ -7,19 +7,19 @@ const timer = fs.readFileSync(path.join(__dirname, '../timer.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 
-// A small DOM adapter verifies UI event wiring without requiring a browser.
+// Small DOM adapter for checking real app event wiring without browser dependencies.
 class Element {
   constructor() {
     this.textContent = '';
     this.hidden = false;
-    this.disabled = false;
     this.checked = false;
     this.dataset = {};
     this.style = {};
     this.events = {};
     this.attributes = {};
     this.children = [];
-    this.classList = { toggle: () => {} };
+    this.classes = {};
+    this.classList = { toggle: (name, enabled) => { this.classes[name] = enabled; } };
   }
   addEventListener(name, callback) { this.events[name] = callback; }
   fire(name) { return this.events[name]?.(); }
@@ -34,7 +34,6 @@ function mount(storage = new Map(), initialTime = 0) {
   const document = {
     getElementById: id => nodes.get(id),
     createElement: () => new Element(),
-    createTextNode: text => text,
     documentElement: new Element(),
     querySelector: () => new Element(),
     addEventListener: () => {}
@@ -46,126 +45,79 @@ function mount(storage = new Map(), initialTime = 0) {
   function $(id) { return nodes.get(id); }
 }
 
-test('UI wires start, mark/undo, warnings, automatic transition, reload and finish', () => {
+test('exactly two timers and no mode selector or manual answer controls', () => {
+  assert.equal([...html.matchAll(/role="timer"/g)].length, 2);
+  assert.ok(!html.includes('id="view-mode"'));
+  assert.ok(!html.includes('id="mode"'));
+  assert.ok(!html.includes('id="undo"'));
   const ui = mount();
-  assert.equal(ui.$('clock').textContent, '10:00');
-  ui.$('primary').fire('click');
-  ui.$('primary').fire('click');
-  assert.equal(ui.$('answered').textContent, '1');
-  ui.$('undo').fire('click');
-  assert.equal(ui.$('answered').textContent, '0');
-  ui.at(540000);
-  assert.equal(ui.$('phase-label').textContent, '1 phút cuối');
-  ui.at(590000);
-  assert.equal(ui.$('phase-label').textContent, '10 giây cuối');
-  ui.at(601000);
-  assert.equal(ui.$('section-name').textContent, 'Verbal Reasoning');
-  assert.equal(ui.$('clock').textContent, '09:59');
-  const reloaded = mount(ui.storage, 605000);
-  assert.equal(reloaded.$('clock').textContent, '09:55');
-  reloaded.at(2520000);
-  assert.equal(reloaded.$('section-name').textContent, 'Hoàn thành phiên luyện');
-  assert.equal(reloaded.$('result-list').children.length, 4);
-});
-
-test('UI wires explicit break, early finish, reset, single section, theme', () => {
-  const ui = mount();
-  ui.$('wait-between').checked = true;
-  ui.$('wait-between').fire('change');
-  ui.$('primary').fire('click');
-  ui.$('finish').fire('click');
-  assert.equal(ui.$('phase-label').textContent, 'Chờ bắt đầu');
-  ui.at(1000000);
-  assert.equal(ui.$('clock').textContent, '10:00');
-  ui.$('primary').fire('click');
-  assert.equal(ui.$('phase-label').textContent, 'Đang tính giờ');
-  ui.$('reset').fire('click');
-  ui.$('mode').value = 'section-2';
-  ui.$('mode').fire('change');
-  assert.equal(ui.$('section-name').textContent, 'Abstract Reasoning');
-  assert.equal(ui.$('pace').children[0], '12');
-  ui.$('primary').fire('click');
-  ui.at(1600000);
-  assert.equal(ui.$('result-list').children.length, 1);
-  ui.$('theme').fire('click');
-  assert.equal(ui.document.documentElement.dataset.theme, 'light');
-});
-
-test('passive UI gives live target and milestones instead of actual-answer buttons', () => {
-  const ui = mount(new Map([['test-timer-sound', 'on']]));
-  ui.$('mode').value = 'section-2';
-  ui.$('mode').fire('change');
-  ui.$('view-mode').value = 'passive';
-  ui.$('view-mode').fire('change');
-  assert.equal(ui.$('stats').hidden, true);
-  assert.equal(ui.$('passive-stats').hidden, false);
-  assert.equal(ui.$('milestones').hidden, false);
-  assert.equal(ui.$('target-count').textContent, '0');
+  assert.equal(ui.$('question-clock').textContent, '00:50');
+  assert.equal(ui.$('total-clock').textContent, '42:00');
   assert.equal(ui.$('sound').textContent, 'Âm thanh: tắt');
-  assert.equal(ui.$('passive-pace').children[0], '12');
-  assert.equal(ui.$('milestone-list').children.length, 5);
-  assert.equal(ui.$('milestone-list').children[0].children[0].textContent, '02:00');
-  assert.equal(ui.$('milestone-list').children[0].children[1].textContent, '10 câu');
+});
+
+test('dual clocks update automatically, warn near question deadline, and roll over', () => {
+  const ui = mount();
   ui.$('primary').fire('click');
   assert.equal(ui.$('primary').hidden, true);
-  assert.equal(ui.$('undo').hidden, true);
-  ui.$('primary').fire('click'); // Even a programmatic hidden click has no effect.
-  ui.at(144000);
-  assert.equal(ui.$('clock').textContent, '07:36');
-  assert.equal(ui.$('target-count').textContent, '12');
-  assert.equal(ui.$('milestone-list').children[1].attributes['aria-current'], 'step');
-  const stored = JSON.parse(ui.storage.get('test-timer-session-v1'));
-  assert.deepEqual(stored.answers, [0, 0, 0, 0]);
-  const resumed = mount(ui.storage, 150000);
-  assert.equal(resumed.$('target-count').textContent, '12');
-  resumed.at(600000);
-  assert.equal(resumed.$('passive-stats').hidden, true);
-  assert.equal(resumed.$('milestones').hidden, true);
-  assert.equal(resumed.$('section-vi').textContent, 'Quan sát thụ động · không ghi số câu thực tế');
-  assert.equal(resumed.$('result-list').children[0].children[1].children[0].textContent, '10:00 đã dùng');
-  resumed.$('primary').fire('click');
-  assert.equal(resumed.$('view-mode').value, 'passive');
-  resumed.$('view-mode').value = 'manual';
-  resumed.$('view-mode').fire('change');
-  assert.equal(resumed.$('stats').hidden, false);
-  assert.equal(resumed.$('passive-stats').hidden, true);
-  assert.equal(resumed.$('sound').textContent, 'Âm thanh: bật');
+  ui.at(45000);
+  assert.equal(ui.$('question-clock').textContent, '00:05');
+  assert.equal(ui.$('total-clock').textContent, '41:15');
+  assert.equal(ui.$('question-card').classes.warning, true);
+  ui.at(47000);
+  assert.equal(ui.$('question-card').classes.danger, true);
+  ui.at(50000);
+  assert.equal(ui.$('question-clock').textContent, '00:50');
+  assert.equal(ui.$('question-number').textContent, 'Câu mục tiêu 2 / 12');
+  assert.equal(ui.$('global-question').textContent, 'Câu mục tiêu 2 / 93');
+  assert.equal(ui.$('total-clock').textContent, '41:10');
+  assert.equal(ui.$('question-card').classes.danger, false);
 });
 
-test('passive full test transitions automatically with targets reset each section', () => {
+test('full sequence: section changes, data restoration, finish and restart', () => {
   const ui = mount();
-  ui.$('view-mode').value = 'passive';
-  ui.$('view-mode').fire('change');
   ui.$('primary').fire('click');
-  ui.at(599999);
-  assert.equal(ui.$('target-count').textContent, '11');
   ui.at(600000);
   assert.equal(ui.$('section-name').textContent, 'Verbal Reasoning');
-  assert.equal(ui.$('target-count').textContent, '0');
-  ui.at(1200000);
-  assert.equal(ui.$('section-name').textContent, 'Abstract Reasoning');
-  assert.equal(ui.$('target-total').textContent.trim(), '/ 50 câu');
-  ui.at(1800000);
-  assert.equal(ui.$('section-name').textContent, 'Critical Thinking');
-  assert.equal(ui.$('clock').textContent, '12:00');
-  ui.at(2520000);
-  assert.equal(ui.$('result-list').children.length, 4);
+  assert.equal(ui.$('question-clock').textContent, '00:40');
+  assert.equal(ui.$('total-clock').textContent, '32:00');
+  const resumed = mount(ui.storage, 1200000);
+  assert.equal(resumed.$('section-name').textContent, 'Abstract Reasoning');
+  assert.equal(resumed.$('question-clock').textContent, '00:12');
+  assert.equal(resumed.$('total-clock').textContent, '22:00');
+  resumed.at(1800000);
+  assert.equal(resumed.$('section-name').textContent, 'Critical Thinking');
+  assert.equal(resumed.$('question-clock').textContent, '00:45');
+  assert.equal(resumed.$('total-clock').textContent, '12:00');
+  resumed.at(2510000);
+  assert.equal(resumed.$('total-card').classes.danger, true);
+  resumed.at(2520000);
+  assert.equal(resumed.$('total-clock').textContent, '00:00');
+  assert.equal(resumed.$('question-clock').textContent, '00:00');
+  assert.equal(resumed.$('overall').textContent, '4 / 4 đã kết thúc');
+  assert.equal(resumed.$('primary').hidden, false);
+  resumed.$('primary').fire('click');
+  assert.equal(resumed.$('total-clock').textContent, '42:00');
+  assert.equal(resumed.$('question-clock').textContent, '00:50');
 });
 
-test('passive view preserves optional wait and stops target until confirmation', () => {
+test('optional wait freezes both clocks; reset and theme still work', () => {
   const ui = mount();
-  ui.$('view-mode').value = 'passive';
-  ui.$('view-mode').fire('change');
   ui.$('wait-between').checked = true;
   ui.$('wait-between').fire('change');
   ui.$('primary').fire('click');
   ui.at(600000);
-  assert.equal(ui.$('phase-label').textContent, 'Chờ bắt đầu');
-  assert.equal(ui.$('primary').hidden, false);
+  assert.equal(ui.$('phase-label').textContent, 'Chờ bắt đầu phần tiếp theo');
   ui.at(900000);
-  assert.equal(ui.$('target-count').textContent, '0');
-  assert.equal(ui.$('clock').textContent, '10:00');
+  assert.equal(ui.$('question-clock').textContent, '00:40');
+  assert.equal(ui.$('total-clock').textContent, '32:00');
   ui.$('primary').fire('click');
   ui.at(940000);
-  assert.equal(ui.$('target-count').textContent, '1');
+  assert.equal(ui.$('question-number').textContent, 'Câu mục tiêu 2 / 15');
+  assert.equal(ui.$('total-clock').textContent, '31:20');
+  ui.$('reset').fire('click');
+  assert.equal(ui.$('total-clock').textContent, '42:00');
+  assert.equal(ui.$('question-clock').textContent, '00:50');
+  ui.$('theme').fire('click');
+  assert.equal(ui.document.documentElement.dataset.theme, 'light');
 });
