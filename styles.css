@@ -258,3 +258,15 @@ footer p + p { margin-top: 3px; }
   .progress-fill, button { transition: none; }
   button:active { transform: none; }
 }
+
+/* Only shown for audio recovery or explicit sound testing. */
+.audio-status {
+  margin: -12px 0 16px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 560px) { .audio-status { margin-top: -9px; } }

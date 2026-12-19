@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#101214">
   <meta name="description" content="Đồng hồ quan sát tiến độ theo câu và toàn bài: 93 câu, 42 phút.">
   <title>Test Timer</title>
-  <link rel="stylesheet" href="./styles.css?v=ui3">
-  <script src="./timer.js?v=ui3" defer></script>
-  <script src="./app.js?v=ui3" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=audio4">
+  <script src="./timer.js?v=audio4" defer></script>
+  <script src="./app.js?v=audio4" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -20,9 +20,11 @@
       <div class="header-actions" aria-label="Cài đặt hiển thị và âm thanh">
         <button type="button" id="sound" class="outline tiny" aria-pressed="false" title="Bật hoặc tắt toàn bộ âm thanh">Âm thanh: tắt</button>
         <button type="button" id="tick-sound" class="outline tiny" aria-pressed="true" title="Bật hoặc tắt riêng tiếng đồng hồ tích tắc" hidden>Tích tắc: bật</button>
+        <button type="button" id="test-sound" class="outline tiny" title="Kiểm tra âm thanh trên thiết bị" hidden>Nghe thử</button>
         <button type="button" id="theme" class="outline tiny" aria-pressed="false">Giao diện sáng</button>
       </div>
     </header>
+    <p id="audio-status" class="audio-status muted" role="status" hidden></p>
 
     <main id="main" data-phase="ready">
       <section class="current" aria-label="Phần thi hiện tại">

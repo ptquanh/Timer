@@ -12,13 +12,16 @@
   let sound = get(SOUND_KEY) === 'on';
   let tickSound = get(TICK_KEY) !== 'off';
   let audio = null;
+  let audioError = false;
+  let testingAudio = false;
+  let testNoticeUntil = 0;
   const activeTones = new Map();
   let previousAudio = T.audioSnapshot(state);
   // Small, distinct synthesized tones. Ticks are intentionally much quieter.
   const SOUNDS = {
-    preview: [[760, .10, .075]],
+    preview: [[760, .22, .16]],
     start: [[520, .07, .065], [780, .11, .085]],
-    tick: [[1350, .038, .025, 'triangle']],
+    tick: [[1350, .075, .065, 'triangle']],
     warning: [[500, .10, .07]],
     question: [[900, .12, .095]],
     section: [[660, .14, .12], [880, .17, .12]],
@@ -43,11 +46,21 @@
 
   function renderSound() {
     const ready = audioReady();
-    $('sound').textContent = 'Âm thanh: ' + (!sound ? 'tắt' : ready ? 'bật' : 'chờ bật');
+    setText($('sound'), 'Âm thanh: ' + (!sound ? 'tắt' : ready ? 'bật' : 'chờ bật'));
     $('sound').setAttribute('aria-pressed', String(ready));
     $('tick-sound').hidden = !sound;
-    $('tick-sound').textContent = 'Tích tắc: ' + (tickSound ? 'bật' : 'tắt');
+    $('test-sound').hidden = !sound;
+    setText($('tick-sound'), 'Tích tắc: ' + (tickSound ? 'bật' : 'tắt'));
     $('tick-sound').setAttribute('aria-pressed', String(tickSound));
+
+    // Some browsers (notably Safari on iPad) interrupt audio when backgrounded.
+    // Running AudioContext does not guarantee that device volume is audible.
+    const status = $('audio-status');
+    status.hidden = !sound || (ready && !testingAudio);
+    setText(status, audioError
+      ? 'Không thể phát âm thanh. Hãy chạm Nghe thử để thử lại.'
+      : !ready ? 'Âm thanh chưa hoạt động. Chạm Nghe thử để bật lại.'
+      : testingAudio ? 'Nếu không nghe tiếng thử, kiểm tra âm lượng, chế độ im lặng và thiết bị đầu ra.' : '');
   }
 
   async function unlockAudio() {
@@ -55,16 +68,23 @@
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw new Error('Web Audio unavailable');
-      if (!audio) {
+      if (!audio || audio.state === 'closed') {
         audio = new Audio();
-        audio.onstatechange = renderSound;
+        audio.onstatechange = () => {
+          if (audioReady()) audioError = false;
+          else stopTones();
+          renderSound();
+        };
       }
+      audioError = false;
+      // Invoked from the actual button gesture when Safari requires user activation.
       if (audio.state !== 'running') await audio.resume();
       renderSound();
       return audioReady();
     } catch {
-      sound = false;
-      put(SOUND_KEY, 'off');
+      // Preserve the user's preference and allow a retry. A temporary iOS
+      // interruption is not equivalent to the user turning off audio.
+      audioError = true;
       renderSound();
       return false;
     }
@@ -211,6 +231,7 @@
 
   function tick() {
     const now = Date.now();
+    if (testingAudio && now >= testNoticeUntil) { testingAudio = false; renderSound(); }
     update(T.sync(state, now), now);
   }
 
@@ -218,6 +239,8 @@
     const now = Date.now();
     if (state.phase === 'ready' || state.phase === 'waiting') {
       const next = T.start(state, now);
+      testingAudio = false;
+      renderSound();
       update(next, now);
       if (await unlockAudio() && state === next) playCue('start');
     } else if (state.phase === 'finished') update(T.createSession(state.waitBetween), now);
@@ -236,16 +259,30 @@
   $('sound').addEventListener('click', async () => {
     if (audioReady()) {
       sound = false;
+      testingAudio = false;
+      audioError = false;
       stopTones();
       put(SOUND_KEY, 'off');
       renderSound();
     } else {
       // A saved preference on a reloaded tab still needs a user gesture.
       sound = true;
+      testingAudio = false;
       put(SOUND_KEY, 'on');
       renderSound();
       if (await unlockAudio()) playCue('preview');
     }
+  });
+  $('test-sound').addEventListener('click', async () => {
+    if (!sound) return;
+    testingAudio = true;
+    testNoticeUntil = Date.now() + 6000;
+    renderSound();
+    if (await unlockAudio()) {
+      if (sound) { testingAudio = true; testNoticeUntil = Date.now() + 6000; }
+      playCue('preview');
+    }
+    renderSound();
   });
   $('tick-sound').addEventListener('click', () => {
     tickSound = !tickSound;
@@ -259,6 +296,13 @@
   persist();
   renderState();
   setInterval(tick, 100);
-  document.addEventListener('visibilitychange', tick);
-  window.addEventListener('focus', tick);
+  function foreground() {
+    tick();
+    // Try resuming an already authorized, interrupted context on return.
+    // If the browser blocks it, the status and Nghe thử button remain available.
+    if (document.visibilityState !== 'hidden' && sound && audio && !audioReady()) void unlockAudio();
+  }
+  document.addEventListener('visibilitychange', foreground);
+  window.addEventListener('focus', foreground);
+  window.addEventListener('pageshow', foreground);
 })();

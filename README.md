@@ -21,7 +21,7 @@ Bấm **Bắt đầu** và quan sát hai đồng hồ. Số câu hiển thị l�
 Mặc định không có nghỉ giữa các phần. Nếu có thông báo nghỉ, có thể bật **Chờ xác nhận giữa các phần** trước khi bắt đầu: đồng hồ sẽ chờ bấm **Bắt đầu phần tiếp theo** và không tính thời gian nghỉ vào tổng 42 phút.
 
 - Đổi màu khi còn 5 và 3 giây của câu mục tiêu, hoặc 60 và 10 giây của toàn bài.
-- Âm thanh mặc định tắt. Bấm **Âm thanh** để bật tiếng tích tắc mỗi giây, một tiếng cảnh báo khi còn 3 giây của câu, một tiếng báo sang câu mới, hai tiếng báo chuyển phần và ba tiếng báo hết giờ toàn bài. Có thể tắt riêng **Tích tắc** mà vẫn giữ các âm báo. Trình duyệt có thể hạn chế âm thanh ở tab nền hoặc cần bấm bật lại sau khi tải trang; không phát lại hàng loạt âm đã bỏ lỡ.
+- Âm thanh mặc định tắt. Bấm **Âm thanh** để bật tiếng tích tắc mỗi giây, một tiếng cảnh báo khi còn 3 giây của câu, một tiếng báo sang câu mới, hai tiếng báo chuyển phần và ba tiếng báo hết giờ toàn bài. Có thể tắt riêng **Tích tắc** mà vẫn giữ các âm báo. Trình duyệt có thể hạn chế âm thanh ở tab nền hoặc cần bấm bật lại sau khi tải trang; không phát lại hàng loạt âm đã bỏ lỡ. Trên iPad/Safari, dùng **Nghe thử** để mở hoặc khôi phục âm thanh sau khi bị gián đoạn. Kiểm tra âm lượng, chế độ im lặng và đầu ra Bluetooth nếu không nghe được.
 - Các mốc hết giờ được lưu cục bộ và sử dụng thời gian tuyệt đối, không khởi động lại khi tải lại trang. Phiên quan sát toàn bài cũ được giữ nếu có đủ dữ liệu và chưa rút ngắn phần nào; các phiên chế độ cũ khác bắt đầu lại.
 - Đây là đồng hồ độc lập, không tự đồng bộ với hệ thống thi. Chỉ sử dụng trong bài thi nếu quy định cho phép.
 

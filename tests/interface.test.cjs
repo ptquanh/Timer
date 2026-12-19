@@ -30,18 +30,23 @@ class Element {
 function mount(storage = new Map(), initialTime = 0, AudioContext) {
   let now = initialTime;
   let loop;
+  const docEvents = {};
+  const windowEvents = {};
   const nodes = new Map([...html.matchAll(/id="([^"]+)"/g)].map(m => [m[1], new Element()]));
   const document = {
     getElementById: id => nodes.get(id),
     createElement: () => new Element(),
     documentElement: new Element(),
     querySelector: () => new Element(),
-    addEventListener: () => {}
+    visibilityState: 'visible',
+    addEventListener: (name, callback) => { docEvents[name] = callback; }
   };
   const localStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
-  const window = { confirm: () => true, addEventListener: () => {}, AudioContext };
+  const window = { confirm: () => true, addEventListener: (name, callback) => { windowEvents[name] = callback; }, AudioContext };
   vm.runInNewContext(timer + '\nwindow.ExamTimer = ExamTimer;\n' + app, { document, localStorage, window, Date: { now: () => now }, setInterval: fn => { loop = fn; } });
-  return { $, at(time) { now = time; loop(); }, storage, document };
+  return { $, at(time) { now = time; loop(); }, storage, document,
+    focus() { return windowEvents.focus?.(); },
+    visibility(value) { document.visibilityState = value; return docEvents.visibilitychange?.(); } };
   function $(id) { return nodes.get(id); }
 }
 
@@ -126,9 +131,13 @@ test('optional wait freezes both clocks; reset and theme still work', () => {
 function makeAudio() {
   const played = [];
   const stops = [];
+  const contexts = [];
   class AudioContext {
-    constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
-    async resume() { this.state = 'running'; this.onstatechange?.(); }
+    constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; contexts.push(this); this.failResume = false; }
+    async resume() {
+      if (this.failResume) throw new Error('interrupted');
+      this.state = 'running'; this.onstatechange?.();
+    }
     createOscillator() {
       return {
         frequency: { value: 0 },
@@ -141,7 +150,7 @@ function makeAudio() {
       return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} };
     }
   }
-  return { AudioContext, played, stops };
+  return { AudioContext, played, stops, contexts };
 }
 
 test('sound plays ticks, warning, question, section and final tones only when enabled', async () => {
@@ -257,4 +266,58 @@ test('responsive page declares viewport, unique IDs, both accessible timers, and
   assert.match(css, /@media \(max-width: 560px\)/);
   assert.match(css, /@media \(max-height: 500px\) and \(min-width: 480px\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test('iPad-like interruption can recover via foreground event without losing settings', async () => {
+  const audio = makeAudio();
+  const ui = mount(new Map(), 0, audio.AudioContext);
+  await ui.$('sound').fire('click');
+  await ui.$('primary').fire('click');
+  const ctx = audio.contexts[0];
+  ctx.state = 'interrupted';
+  ctx.onstatechange();
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: chờ bật');
+  assert.equal(ui.$('audio-status').hidden, false);
+  assert.equal(ui.storage.get('test-timer-passive-sound'), 'on');
+  ui.visibility('hidden');
+  assert.equal(ctx.state, 'interrupted');
+  ui.visibility('visible');
+  await Promise.resolve();
+  assert.equal(ctx.state, 'running');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: bật');
+  assert.equal(ui.$('audio-status').hidden, true);
+  ui.at(1000);
+  assert.equal(audio.played.at(-1), 1350);
+});
+
+test('blocked resume preserves intent and explicit sound test retries with a louder preview', async () => {
+  const audio = makeAudio();
+  const ui = mount(new Map(), 0, audio.AudioContext);
+  await ui.$('sound').fire('click');
+  const ctx = audio.contexts[0];
+  ctx.state = 'interrupted';
+  ctx.failResume = true;
+  ctx.onstatechange();
+  await ui.$('test-sound').fire('click');
+  assert.match(ui.$('audio-status').textContent, /Không thể phát/);
+  assert.equal(ui.storage.get('test-timer-passive-sound'), 'on');
+  ctx.failResume = false;
+  await ui.$('test-sound').fire('click');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: bật');
+  assert.equal(audio.played.at(-1), 760);
+  assert.match(ui.$('audio-status').textContent, /âm lượng/);
+  ui.at(6500);
+  assert.equal(ui.$('audio-status').hidden, true);
+});
+
+test('closed audio context is recreated by the explicit sound-test gesture', async () => {
+  const audio = makeAudio();
+  const ui = mount(new Map(), 0, audio.AudioContext);
+  await ui.$('sound').fire('click');
+  audio.contexts[0].state = 'closed';
+  audio.contexts[0].onstatechange();
+  await ui.$('test-sound').fire('click');
+  assert.equal(audio.contexts.length, 2);
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: bật');
+  assert.equal(audio.played.at(-1), 760);
 });
