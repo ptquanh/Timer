@@ -95,10 +95,34 @@
     } catch { return null; }
   }
 
+  // Track timing transitions separately from playback. At most one cue per
+  // update, so a backgrounded tab never plays a backlog of old ticks.
+  function audioSnapshot(state, now = Date.now()) {
+    const s = sync(state, now);
+    const data = readout(s, now);
+    return {
+      phase: s.phase, position: s.position, globalQuestion: data.globalQuestion,
+      questionRemainingMs: data.questionRemainingMs, totalRemainingMs: data.totalRemainingMs
+    };
+  }
+
+  function audioCue(previous, current) {
+    if (!previous || previous.phase !== 'running') return null;
+    if (current.phase === 'finished') return 'finished';
+    if ((current.phase === 'running' || current.phase === 'waiting') &&
+        current.position > previous.position) return 'section';
+    if (current.phase !== 'running' || current.totalRemainingMs >= previous.totalRemainingMs) return null;
+    if (current.globalQuestion > previous.globalQuestion) return 'question';
+    if (current.globalQuestion === previous.globalQuestion &&
+        previous.questionRemainingMs > 3000 && current.questionRemainingMs <= 3000) return 'warning';
+    if (Math.ceil(current.totalRemainingMs / 1000) < Math.ceil(previous.totalRemainingMs / 1000)) return 'tick';
+    return null;
+  }
+
   function formatTime(ms) {
     const seconds = Math.max(0, Math.ceil(ms / 1000));
     return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
   }
 
-  return { SECTIONS, TOTAL_QUESTIONS, TOTAL_MS, createSession, start, sync, readout, restore, migrateLegacy, formatTime };
+  return { SECTIONS, TOTAL_QUESTIONS, TOTAL_MS, createSession, start, sync, readout, restore, migrateLegacy, audioSnapshot, audioCue, formatTime };
 });

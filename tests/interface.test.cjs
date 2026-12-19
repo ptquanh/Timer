@@ -27,7 +27,7 @@ class Element {
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; }
 }
-function mount(storage = new Map(), initialTime = 0) {
+function mount(storage = new Map(), initialTime = 0, AudioContext) {
   let now = initialTime;
   let loop;
   const nodes = new Map([...html.matchAll(/id="([^"]+)"/g)].map(m => [m[1], new Element()]));
@@ -39,7 +39,7 @@ function mount(storage = new Map(), initialTime = 0) {
     addEventListener: () => {}
   };
   const localStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
-  const window = { confirm: () => true, addEventListener: () => {} };
+  const window = { confirm: () => true, addEventListener: () => {}, AudioContext };
   vm.runInNewContext(timer + '\nwindow.ExamTimer = ExamTimer;\n' + app, { document, localStorage, window, Date: { now: () => now }, setInterval: fn => { loop = fn; } });
   return { $, at(time) { now = time; loop(); }, storage, document };
   function $(id) { return nodes.get(id); }
@@ -120,4 +120,90 @@ test('optional wait freezes both clocks; reset and theme still work', () => {
   assert.equal(ui.$('question-clock').textContent, '00:50');
   ui.$('theme').fire('click');
   assert.equal(ui.document.documentElement.dataset.theme, 'light');
+});
+
+// Simulated Web Audio adapter: verifies which frequencies the real app schedules.
+function makeAudio() {
+  const played = [];
+  const stops = [];
+  class AudioContext {
+    constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {}; }
+    async resume() { this.state = 'running'; this.onstatechange?.(); }
+    createOscillator() {
+      return {
+        frequency: { value: 0 },
+        connect() {}, disconnect() {},
+        start() { played.push(this.frequency.value); },
+        stop() { stops.push(this.frequency.value); }
+      };
+    }
+    createGain() {
+      return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} };
+    }
+  }
+  return { AudioContext, played, stops };
+}
+
+test('sound plays ticks, warning, question, section and final tones only when enabled', async () => {
+  const audio = makeAudio();
+  const ui = mount(new Map(), 0, audio.AudioContext);
+  assert.equal(ui.$('tick-sound').hidden, true);
+  await ui.$('sound').fire('click');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: bật');
+  assert.equal(ui.$('tick-sound').hidden, false);
+  assert.deepEqual(audio.played, [760]); // preview
+  await ui.$('primary').fire('click');
+  assert.deepEqual(audio.played.slice(-2), [520, 780]);
+  ui.at(1000);
+  assert.equal(audio.played.at(-1), 1350);
+  const count = audio.played.length;
+  ui.at(1100);
+  assert.equal(audio.played.length, count);
+  ui.at(47000);
+  assert.equal(audio.played.at(-1), 500);
+  ui.at(50000);
+  assert.equal(audio.played.at(-1), 900);
+  ui.at(600000);
+  assert.deepEqual(audio.played.slice(-2), [660, 880]);
+  ui.at(2520000);
+  assert.deepEqual(audio.played.slice(-3), [880, 660, 440]);
+  const finishedCount = audio.played.length;
+  ui.at(2600000);
+  assert.equal(audio.played.length, finishedCount);
+});
+
+test('tick toggle mutes only ticks; master toggle mutes everything and persists', async () => {
+  const audio = makeAudio();
+  const ui = mount(new Map(), 0, audio.AudioContext);
+  await ui.$('sound').fire('click');
+  await ui.$('primary').fire('click');
+  ui.at(1000);
+  assert.equal(audio.played.at(-1), 1350);
+  ui.$('tick-sound').fire('click');
+  assert.equal(ui.$('tick-sound').textContent, 'Tích tắc: tắt');
+  const count = audio.played.length;
+  ui.at(2000);
+  assert.equal(audio.played.length, count);
+  ui.at(47000);
+  assert.equal(audio.played.at(-1), 500);
+  ui.at(50000);
+  assert.equal(audio.played.at(-1), 900);
+  await ui.$('sound').fire('click');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: tắt');
+  const mutedCount = audio.played.length;
+  ui.at(600000);
+  assert.equal(audio.played.length, mutedCount);
+  assert.equal(ui.storage.get('test-timer-tick-sound'), 'off');
+  assert.equal(ui.storage.get('test-timer-passive-sound'), 'off');
+});
+
+test('saved sound preference can be unlocked again in one click after reload', async () => {
+  const audio = makeAudio();
+  const storage = new Map([['test-timer-passive-sound', 'on'], ['test-timer-tick-sound', 'off']]);
+  const ui = mount(storage, 0, audio.AudioContext);
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: chờ bật');
+  await ui.$('sound').fire('click');
+  assert.equal(ui.$('sound').textContent, 'Âm thanh: bật');
+  assert.equal(ui.$('tick-sound').textContent, 'Tích tắc: tắt');
+  assert.equal(audio.played.at(-1), 760);
 });

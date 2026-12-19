@@ -4,12 +4,26 @@
   const $ = id => document.getElementById(id);
   const KEY = 'test-timer-session-v2';
   const SOUND_KEY = 'test-timer-passive-sound';
+  const TICK_KEY = 'test-timer-tick-sound';
   const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const put = (key, value) => { try { localStorage.setItem(key, value); } catch { /* Works without storage. */ } };
   const saved = get(KEY);
   let state = T.restore(saved) || (!saved && T.migrateLegacy(get('test-timer-session-v1'))) || T.createSession();
   let sound = get(SOUND_KEY) === 'on';
+  let tickSound = get(TICK_KEY) !== 'off';
   let audio = null;
+  const activeTones = new Map();
+  let previousAudio = T.audioSnapshot(state);
+  // Small, distinct synthesized tones. Ticks are intentionally much quieter.
+  const SOUNDS = {
+    preview: [[760, .10, .075]],
+    start: [[520, .07, .065], [780, .11, .085]],
+    tick: [[1350, .038, .025, 'triangle']],
+    warning: [[500, .10, .07]],
+    question: [[900, .12, .095]],
+    section: [[660, .14, .12], [880, .17, .12]],
+    finished: [[880, .15, .12], [660, .15, .12], [440, .26, .12]]
+  };
   let theme = get('test-timer-theme') === 'light' ? 'light' : 'dark';
 
   function setText(el, value) {
@@ -23,41 +37,75 @@
     $('theme').textContent = theme === 'light' ? 'Giao diện tối' : 'Giao diện sáng';
     $('theme').setAttribute('aria-pressed', String(theme === 'light'));
   }
-  function renderSound() {
-    $('sound').textContent = 'Âm thanh: ' + (sound ? 'bật' : 'tắt');
-    $('sound').setAttribute('aria-pressed', String(sound));
+  function audioReady() {
+    return Boolean(sound && audio && audio.state === 'running');
   }
+
+  function renderSound() {
+    const ready = audioReady();
+    $('sound').textContent = 'Âm thanh: ' + (!sound ? 'tắt' : ready ? 'bật' : 'chờ bật');
+    $('sound').setAttribute('aria-pressed', String(ready));
+    $('tick-sound').hidden = !sound;
+    $('tick-sound').textContent = 'Tích tắc: ' + (tickSound ? 'bật' : 'tắt');
+    $('tick-sound').setAttribute('aria-pressed', String(tickSound));
+  }
+
   async function unlockAudio() {
-    if (!sound) return;
+    if (!sound) return false;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw new Error('Web Audio unavailable');
-      if (!audio) audio = new Audio();
+      if (!audio) {
+        audio = new Audio();
+        audio.onstatechange = renderSound;
+      }
       if (audio.state !== 'running') await audio.resume();
+      renderSound();
+      return audioReady();
     } catch {
       sound = false;
       put(SOUND_KEY, 'off');
       renderSound();
+      return false;
     }
   }
-  function beep(transition = false) {
-    if (!sound || !audio || audio.state !== 'running') return;
+
+  function stopTones(onlyTick = false) {
+    for (const [oscillator, cue] of activeTones) {
+      if (onlyTick && cue !== 'tick') continue;
+      try { oscillator.stop(); } catch { /* Already ended. */ }
+      activeTones.delete(oscillator);
+    }
+  }
+
+  function playCue(cue) {
+    if (!audioReady() || !SOUNDS[cue] || (cue === 'tick' && !tickSound)) return;
+    // A higher-priority cue replaces any pending tick/pattern.
+    stopTones(cue === 'tick');
     try {
-      const tones = transition ? [660, 880] : [720];
-      tones.forEach((freq, i) => {
+      let at = audio.currentTime + .005;
+      for (const [frequency, duration, volume, type = 'sine'] of SOUNDS[cue]) {
         const oscillator = audio.createOscillator();
         const gain = audio.createGain();
-        const at = audio.currentTime + i * .19;
-        oscillator.frequency.value = freq;
+        oscillator.type = type;
+        oscillator.frequency.value = frequency;
+        const attack = Math.min(.012, duration / 4);
         gain.gain.setValueAtTime(.0001, at);
-        gain.gain.exponentialRampToValueAtTime(.13, at + .02);
-        gain.gain.exponentialRampToValueAtTime(.0001, at + .15);
+        gain.gain.exponentialRampToValueAtTime(volume, at + attack);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
         oscillator.connect(gain);
         gain.connect(audio.destination);
+        activeTones.set(oscillator, cue);
+        oscillator.onended = () => {
+          activeTones.delete(oscillator);
+          oscillator.disconnect();
+          gain.disconnect();
+        };
         oscillator.start(at);
-        oscillator.stop(at + .16);
-      });
-    } catch { /* Visual state remains available. */ }
+        oscillator.stop(at + duration + .005);
+        at += duration + .065;
+      }
+    } catch { /* Visual timers continue if audio is unavailable. */ }
   }
 
   function renderSections() {
@@ -139,15 +187,18 @@
   }
 
   function update(next, now = Date.now()) {
+    const snapshot = T.audioSnapshot(next, now);
+    const cue = T.audioCue(previousAudio, snapshot);
+    previousAudio = snapshot;
     if (next !== state) {
-      const changedSection = state.phase === 'running' && (next.position !== state.position || next.phase === 'finished');
+      if (next.phase === 'ready') stopTones();
       state = next;
-      if (changedSection) beep(true);
       persist();
       renderState(now);
     } else {
       renderClocks(now);
     }
+    if (cue) playCue(cue);
   }
 
   function tick() {
@@ -155,11 +206,13 @@
     update(T.sync(state, now), now);
   }
 
-  $('primary').addEventListener('click', () => {
-    void unlockAudio();
+  $('primary').addEventListener('click', async () => {
     const now = Date.now();
-    if (state.phase === 'ready' || state.phase === 'waiting') update(T.start(state, now), now);
-    else if (state.phase === 'finished') update(T.createSession(state.waitBetween), now);
+    if (state.phase === 'ready' || state.phase === 'waiting') {
+      const next = T.start(state, now);
+      update(next, now);
+      if (await unlockAudio() && state === next) playCue('start');
+    } else if (state.phase === 'finished') update(T.createSession(state.waitBetween), now);
   });
   $('reset').addEventListener('click', () => {
     if (window.confirm('Đặt lại đồng hồ về đầu bài? Tiến trình thời gian sẽ bị xóa.')) update(T.createSession(state.waitBetween));
@@ -173,10 +226,24 @@
     applyTheme();
   });
   $('sound').addEventListener('click', async () => {
-    sound = !sound;
-    put(SOUND_KEY, sound ? 'on' : 'off');
+    if (audioReady()) {
+      sound = false;
+      stopTones();
+      put(SOUND_KEY, 'off');
+      renderSound();
+    } else {
+      // A saved preference on a reloaded tab still needs a user gesture.
+      sound = true;
+      put(SOUND_KEY, 'on');
+      renderSound();
+      if (await unlockAudio()) playCue('preview');
+    }
+  });
+  $('tick-sound').addEventListener('click', () => {
+    tickSound = !tickSound;
+    put(TICK_KEY, tickSound ? 'on' : 'off');
+    if (!tickSound) stopTones(true);
     renderSound();
-    if (sound) { await unlockAudio(); beep(); }
   });
 
   applyTheme();

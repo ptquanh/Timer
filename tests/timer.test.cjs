@@ -116,3 +116,35 @@ test('compatible old observation session migrates, other modes do not', () => {
   assert.equal(T.migrateLegacy({ ...legacy, results: [{ reason:'manual', usedMs:1 }, null,null,null] }), null);
   assert.equal(T.migrateLegacy({ ...legacy, mode:'section-1', order:[1] }), null);
 });
+
+test('audio cues follow individual seconds and give warning/boundaries priority', () => {
+  const state = T.start(T.createSession(), 0);
+  const snapshot = time => T.audioSnapshot(state, time);
+  assert.equal(T.audioCue(snapshot(0), snapshot(100)), null);
+  assert.equal(T.audioCue(snapshot(900), snapshot(1000)), 'tick');
+  assert.equal(T.audioCue(snapshot(1000), snapshot(1100)), null);
+  assert.equal(T.audioCue(snapshot(46999), snapshot(47000)), 'warning');
+  assert.equal(T.audioCue(snapshot(47000), snapshot(47100)), null);
+  assert.equal(T.audioCue(snapshot(49999), snapshot(50000)), 'question');
+  assert.equal(T.audioCue(snapshot(599999), snapshot(600000)), 'section');
+  assert.equal(T.audioCue(snapshot(2519999), snapshot(2520000)), 'finished');
+  assert.equal(T.audioCue(snapshot(2520000), snapshot(2521000)), null);
+});
+
+test('late updates emit one relevant cue, never replay missed seconds', () => {
+  const state = T.start(T.createSession(), 0);
+  assert.equal(T.audioCue(T.audioSnapshot(state, 1000), T.audioSnapshot(state, 9000)), 'tick');
+  assert.equal(T.audioCue(T.audioSnapshot(state, 1000), T.audioSnapshot(state, 151000)), 'question');
+  assert.equal(T.audioCue(T.audioSnapshot(state, 1000), T.audioSnapshot(state, 1200000)), 'section');
+  assert.equal(T.audioCue(T.audioSnapshot(state, 1000), T.audioSnapshot(state, 2520000)), 'finished');
+});
+
+test('ready and paused timers do not tick; section transition to a pause still sounds', () => {
+  const ready = T.createSession(true);
+  const state = T.start(ready, 0);
+  const paused = T.sync(state, 600000);
+  assert.equal(T.audioCue(T.audioSnapshot(ready, 0), T.audioSnapshot(ready, 1000)), null);
+  assert.equal(T.audioCue(T.audioSnapshot(state, 599999), T.audioSnapshot(paused, 600000)), 'section');
+  assert.equal(T.audioCue(T.audioSnapshot(paused, 600000), T.audioSnapshot(paused, 900000)), null);
+  assert.equal(T.audioCue(T.audioSnapshot(paused, 900000), T.audioSnapshot(T.start(paused, 900000), 900000)), null);
+});

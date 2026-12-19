@@ -21,7 +21,7 @@ Bấm **Bắt đầu** và quan sát hai đồng hồ. Số câu hiển thị l�
 Mặc định không có nghỉ giữa các phần. Nếu có thông báo nghỉ, có thể bật **Chờ xác nhận giữa các phần** trước khi bắt đầu: đồng hồ sẽ chờ bấm **Bắt đầu phần tiếp theo** và không tính thời gian nghỉ vào tổng 42 phút.
 
 - Đổi màu khi còn 5 và 3 giây của câu mục tiêu, hoặc 60 và 10 giây của toàn bài.
-- Âm thanh mặc định tắt; nếu bật, chỉ phát khi chuyển phần hoặc hết giờ (không báo mỗi câu). Trình duyệt có thể hạn chế âm thanh ở tab nền.
+- Âm thanh mặc định tắt. Bấm **Âm thanh** để bật tiếng tích tắc mỗi giây, một tiếng cảnh báo khi còn 3 giây của câu, một tiếng báo sang câu mới, hai tiếng báo chuyển phần và ba tiếng báo hết giờ toàn bài. Có thể tắt riêng **Tích tắc** mà vẫn giữ các âm báo. Trình duyệt có thể hạn chế âm thanh ở tab nền hoặc cần bấm bật lại sau khi tải trang; không phát lại hàng loạt âm đã bỏ lỡ.
 - Các mốc hết giờ được lưu cục bộ và sử dụng thời gian tuyệt đối, không khởi động lại khi tải lại trang. Phiên quan sát toàn bài cũ được giữ nếu có đủ dữ liệu và chưa rút ngắn phần nào; các phiên chế độ cũ khác bắt đầu lại.
 - Đây là đồng hồ độc lập, không tự đồng bộ với hệ thống thi. Chỉ sử dụng trong bài thi nếu quy định cho phép.
 
@@ -45,4 +45,4 @@ Vào **Settings → Pages** trong repo, chọn **Deploy from a branch**, branch 
 node --test tests/*.test.cjs
 ```
 
-Kiểm tra cả hai đồng hồ quanh mốc chuyển câu/phần, hoàn tất toàn bài, tải lại trang, khoảng nghỉ tùy chọn, tương thích dữ liệu cũ và thao tác giao diện mô phỏng.
+Kiểm tra cả hai đồng hồ quanh mốc chuyển câu/phần, hoàn tất toàn bài, tải lại trang, khoảng nghỉ tùy chọn, tương thích dữ liệu cũ thao tác giao diện mô phỏng, phân loại âm thanh theo mốc thời gian và bật/tắt tiếng tích tắc.
